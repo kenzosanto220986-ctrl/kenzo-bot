@@ -620,7 +620,9 @@ async def consumer(q):
                 if len(HEAD_SEEN) > 5000: HEAD_SEEN.pop(next(iter(HEAD_SEEN)))
                 if len(CTX["block_ts_ms"]) > 5000: CTX["block_ts_ms"].pop(next(iter(CTX["block_ts_ms"])))
             STATS["heads"] += 1
-        if q.empty(): decide()
+        if q.empty():
+            try: decide()
+            except IndexError: STATS["decide_rebuild_race"] += 1   # cycle list was rebuilt (blacklist) while deciding; next block is fine
         if time.time() - last_report > 60:
             last_report = time.time(); LAT_F.flush()
             log("stats " + json.dumps({k: (round(v, 1) if isinstance(v, float) else v) for k, v in sorted(STATS.items())}))
