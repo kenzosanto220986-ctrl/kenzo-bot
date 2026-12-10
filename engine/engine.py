@@ -19,6 +19,7 @@ import websockets
 import config as C
 from amm import CL, CPMM, Solidly, Q96
 
+from live import ev_gate as EVG
 LIVE_S = None; LIVE_S_ADDR = ""   # live sender (live/sender.py), set in main() only when LIVE=1 and every start-up check passes
 D = os.path.join(H, "data")
 STATEVIEW = "0xA3c0c9b65baD0b08107Aa264b0f3dB444b867A71"
@@ -347,7 +348,16 @@ def run_sim(i, dblock, token, amount, local_net, hops, label, steps):
         prof_usd = profit / 10 ** d * px
         net = prof_usd - cost if ok else -cost
         if ok: GAS_OBS[steps].append(gas)
+        gate_ok, gate_why = True, ""
         if LIVE_S is not None and ok and net > C.MIN_NET_USD:
+            gate_ok, gate_why = EVG.check(label, net, cost)
+            if not gate_ok:
+                STATS["evgate_blocked"] += 1
+                if STATS["evgate_blocked"] in (1, 10, 100) or STATS["evgate_blocked"] % 500 == 0:
+                    log(f"EVGATE blocked {STATS['evgate_blocked']} so far {dict(EVG.CNT)}; e.g. {gate_why}: {label[:60]}")
+            else:
+                STATS["evgate_passed"] += 1; log(f"EVGATE passed ({gate_why}): {label[:70]}")
+        if LIVE_S is not None and ok and net > C.MIN_NET_USD and gate_ok:
             # LIVE: re-simulated by the sender against the real contract from the bot wallet, sent only if still profitable after gas
             def _arb_profit(logs, _t=token, _d=d, _px=px):
                 p = 0
@@ -370,6 +380,7 @@ def run_sim(i, dblock, token, amount, local_net, hops, label, steps):
         while CTX["block"] < dblock + 2 and time.time() - t_wait < 3: time.sleep(0.03)
         ok2, p2, g2, _, _ = simulate_tx(data, hex(dblock + 2), prio)
         net2 = (p2 / 10 ** d * px - gas_usd(g2, prio)) if ok2 else -gas_usd(g2 or gas, prio)
+        if ok and net > C.MIN_NET_USD: EVG.record(label, ok2)
         res = "profit" if ok and net > 0 else ("loss" if ok else "revert")
         with WL:
             SIM_W.writerow([now(), dblock, dblock, label, "Morpho", f"{amount / 10 ** d * px:.2f}", f"{local_net:.4f}", int(ok), f"{prof_usd:.4f}", gas,
@@ -636,6 +647,7 @@ async def main():
     check_accuracy()
     threading.Thread(target=upkeep_loop, daemon=True).start()
     global LIVE_S, LIVE_S_ADDR
+    EVG.seed(os.path.join(D, "sims.csv"), log)
     if C.LIVE:
         from live import sender as _sender
         sd = _sender.get(log)

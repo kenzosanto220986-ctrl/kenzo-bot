@@ -33,6 +33,12 @@ RPCS = ["https://mainnet.base.org", "https://base-rpc.publicnode.com"]          
 GPO = "0x420000000000000000000000000000000000000F"
 ETH_USD_FEED = "0x71041dddad3595F9CEd3DcCFBe3D1F4b0a16Bb70"                     # Chainlink ETH/USD on Base
 WALLET_FLOOR_ETH = 0.045
+# the priority fee is a share of expected profit, but never more than this multiple of the current base fee
+# (on Base we saw 0.012 gwei tips = most of the cost of a reverted tx). The bid needed to win races is not known yet.
+PRIO_MAX_BASE_MULT = float(os.environ.get("PRIO_MAX_BASE_MULT", "0.25"))
+# trades showing a large simulated gain that revert on-chain = the pools are not what we think (mispriced state)
+MISMATCH_MIN_SIM_USD = 0.50       # simulated profit above this ...
+MISMATCH_STREAK = 3              # ... followed by this many on-chain reverts in a row -> pause the strategy 60 min
 MIN_NET_USD = 0.002            # simulated profit must beat gas by at least this
 MAX_TX_PER_HOUR = 40           # per strategy
 REVERT_STREAK_PAUSE = 8        # this many on-chain reverts in a row -> pause that strategy 30 min
@@ -126,7 +132,7 @@ class Sender:
     def register(self, name, day_limit, tx_limit, prio_share, max_prio_gwei):
         with self.lock:
             s = dict(day_limit=float(day_limit), tx_limit=float(tx_limit), prio_share=float(prio_share), max_prio_wei=int(max_prio_gwei * 1e9),
-                     day=athens_day(), pnl_today=0.0, sends=[], streak=0, pause_until=0.0, unswept={})
+                     day=athens_day(), pnl_today=0.0, sends=[], streak=0, pause_until=0.0, unswept={}, mismatch=0)
             self.strats[name] = s; self._reload(name)
         self.log(f"LIVE sender: strategy '{name}' registered (loss limit ${day_limit:.2f}/day, per-tx cap ${tx_limit:.2f}, priority <= {prio_share:.0%} of profit and <= {max_prio_gwei} gwei)")
     def _reload(self, name):
@@ -208,6 +214,7 @@ class Sender:
                 cap_by_profit = int(s["prio_share"] * max(expected_usd, 0) / eth * 1e18 / g)
                 prio = min(int(prio_wei) if prio_wei is not None else cap_by_profit, cap_by_profit, s["max_prio_wei"]) if kind == "trade" else 1_000_000
                 prio = max(prio, 0)
+                if kind == "trade": prio = min(prio, int(base * PRIO_MAX_BASE_MULT))      # never tip much more than the base fee
                 max_fee = base * 2 + prio + 1
                 glim = min(int(gas_cap or 3_000_000), int(g * 1.3) + 40_000)
                 call = {"from": ADDRESS, "to": to, "data": "0x" + data.hex(), "gas": hex(glim), "maxFeePerGas": hex(max_fee), "maxPriorityFeePerGas": hex(prio),
@@ -283,6 +290,12 @@ class Sender:
             if it["kind"] == "trade":
                 s["pnl_today"] += net
                 s["streak"] = 0 if ok else s["streak"] + 1
+                if ok: s["mismatch"] = 0
+                elif float(it["sim"] or 0) >= MISMATCH_MIN_SIM_USD:
+                    s["mismatch"] = s.get("mismatch", 0) + 1
+                    if s["mismatch"] >= MISMATCH_STREAK:
+                        s["pause_until"] = max(s["pause_until"], time.time() + 3600); s["mismatch"] = 0
+                        self.log(f"LIVE {name}: {MISMATCH_STREAK} reverts in a row on trades the simulation said were worth > ${MISMATCH_MIN_SIM_USD:.2f} -> paused 60 min (pool state looks wrong)")
                 if s["streak"] >= REVERT_STREAK_PAUSE: s["pause_until"] = time.time() + 1800; s["streak"] = 0; self.log(f"LIVE {name}: {REVERT_STREAK_PAUSE} reverts in a row -> paused 30 min")
                 if ok and ptok: s["unswept"][ptok] = s["unswept"].get(ptok, 0) + prof
             elif ok: s["unswept"][it["ptok"]] = 0.0
