@@ -74,6 +74,7 @@ class Sender:
         self.f = open(fn, "a", newline=""); self.w = csv.DictWriter(self.f, fieldnames=LEDGER_COLS, extrasaction="ignore")
         if new: self.w.writeheader(); self.f.flush()
         if not LIVE: self.why_not = "LIVE is not 1"; return
+        threading.Thread(target=self._not_ready_state, daemon=True).start()
         pk = os.environ.pop("ARB_BOT_PK", None)
         if not pk: self.why_not = "ARB_BOT_PK not set"; self.log("LIVE sender: ARB_BOT_PK missing -> staying in practice mode"); return
         from eth_account import Account
@@ -94,6 +95,13 @@ class Sender:
         self.log(f"LIVE sender READY: wallet {ADDRESS}, balance {self.balance:.5f} ETH, floor {WALLET_FLOOR_ETH} ETH, receiver {RECEIVER}")
         threading.Thread(target=self._bg, daemon=True, name="live-bg").start()
 
+    def _not_ready_state(self):
+        time.sleep(240)
+        if not self.ready:
+            p = os.path.join(D, "live_state.json")
+            while not self.ready:
+                json.dump(dict(t=time.time(), ready=False, why_not=self.why_not), open(p + ".tmp", "w")); os.replace(p + ".tmp", p); time.sleep(10)
+
     # ---------------------------------------------------------------- single instance
     def _single_instance(self):
         try:
@@ -101,12 +109,15 @@ class Sender:
             fcntl.flock(self._lockf, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError:
             self.why_not = "another live process holds the lock"; self.log("LIVE sender: another instance holds live.lock -> practice mode"); return False
-        lease = os.path.join(D, "live_lease.json"); me = socket.gethostname()
-        try:
-            l = json.load(open(lease))
-            if l.get("host") != me and time.time() - l.get("t", 0) < 90:
-                self.why_not = f"lease held by {l.get('host')}"; self.log("LIVE sender: lease held by another host -> practice mode"); return False
-        except Exception: pass
+        # host lease: the previous instance (e.g. during a redeploy) must have stopped heart-beating for 30 s before we may sign
+        lease = os.path.join(D, "live_lease.json"); me = socket.gethostname(); t_end = time.time() + 180
+        while True:
+            try: l = json.load(open(lease))
+            except Exception: break
+            if l.get("host") == me or time.time() - l.get("t", 0) > 30: break
+            if time.time() > t_end:
+                self.why_not = f"lease still held by {l.get('host')}"; self.log("LIVE sender: another instance is still heart-beating -> practice mode"); return False
+            self.log("LIVE sender: waiting for the previous instance's lease to expire"); time.sleep(10)
         self._write_lease(); return True
     def _write_lease(self):
         p = os.path.join(D, "live_lease.json"); json.dump({"host": socket.gethostname(), "pid": os.getpid(), "t": time.time()}, open(p + ".tmp", "w")); os.replace(p + ".tmp", p)

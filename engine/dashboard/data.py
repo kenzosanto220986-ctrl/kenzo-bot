@@ -165,7 +165,7 @@ def state():
     return dict(now=time.time(), strategies=out, control=dict(enabled=os.environ.get("KILLSWITCH_ENABLED") == "1", flags=ctrl),
                 wallet=dict(address=WALLET, link=f"https://basescan.org/address/{WALLET}"), live=armed,
                 livestate=(dict(floor_eth=ls.get("floor_eth"), floor_hit=ls.get("floor_hit"), receiver=ls.get("receiver"), contracts=ls.get("contracts"),
-                                inflight=ls.get("inflight")) if ls else (dict(why_not="engine not armed") if LIVE else None)))
+                                inflight=ls.get("inflight")) if armed else (dict(why_not=(ls or {}).get("why_not") or "engine starting / not armed") if LIVE else None)))
 
 def trades(strategy, limit=200):
     prac = (_arb_trades() if strategy == "arbitrage" else _liq_trades())
