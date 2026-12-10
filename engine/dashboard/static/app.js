@@ -64,7 +64,7 @@ function stratCard(k, s) {
     h("div", { class: "big " + sgn(s.pnl_today) }, usd(s.pnl_today, 4 > Math.abs(s.pnl_today) * 100 ? 4 : 2)),
     h("div", { class: "gauge" }, gauge(s.loss_used, s.loss_limit), h("div", { class: "small" }, h("b", { style: "color:#fff" }, "LOSS LIMIT"), h("br"), "Money lost today vs the " + usd(s.loss_limit) + " a day we allow. At the limit the strategy stops itself.")),
     h("div", { class: "grid" },
-      h("div", {}, h("span", { class: "lbl" }, "Total P&L"), h("b", { class: sgn(s.pnl_total) }, usd(s.pnl_total))),
+      h("div", {}, h("span", { class: "lbl" }, "Total P&L"), h("b", { class: sgn(s.pnl_total) }, usd(s.pnl_total, Math.abs(s.pnl_total) < 1 ? 4 : 2))),
       h("div", {}, h("span", { class: "lbl" }, "Gas spent"), h("b", {}, usd(s.gas_total, 3))),
       h("div", {}, h("span", { class: "lbl" }, "Win rate"), h("b", {}, pct(s.win_rate))),
       h("div", {}, h("span", { class: "lbl" }, "Attempts"), h("b", {}, s.attempts.toLocaleString())),
@@ -116,7 +116,7 @@ function tradesView() {
       : h("div", { class: "card" }, ...t.map(x => h("div", { class: "tr" },
         h("div", { class: "row" }, h("span", { class: "t" }, fmtDT(x.t) + " · block " + x.block), h("b", { class: sgn(x.net) }, (x.net >= 0 ? "+" : "") + usd(x.net, 4))),
         h("div", { class: "rt" }, x.route), h("div", { class: "small" }, x.via),
-        h("div", { class: "small" }, `Size ${usd(x.size, 0)} · gas ${usd(x.gas, 4)} (${x.gas_units.toLocaleString()} units)` + (strat === "arbitrage" ? ` · one block later: ${usd(x.late, 4)}${x.still_there ? "" : " (gap gone)"}` : "")),
+        h("div", { class: "small" }, `Size ${usd(x.size, 0)} · gas ${usd(x.gas, 4)} (${x.gas_units.toLocaleString()} units)` + (strat === "arbitrage" && !x.live ? ` · one block later: ${usd(x.late, 4)}${x.still_there ? "" : " (gap gone)"}` : "")),
         x.tx ? h("a", { href: "https://basescan.org/tx/" + x.tx, target: "_blank", rel: "noopener" }, "TX ON BASESCAN ↗") : h("span", { class: "pill" }, "Practice · no tx")))));
 }
 

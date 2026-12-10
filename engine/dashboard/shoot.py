@@ -1,6 +1,6 @@
 """Mobile screenshots of every view via headless Chrome (dev tool; reads the session cookie from a curl jar, never prints it)."""
 import asyncio, base64, json, subprocess, sys, time, urllib.request, websockets, os
-OUT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "screenshots"); JAR = "/tmp/kb.jar"; BASE = "http://localhost:8000"
+OUT = os.environ.get("OUT", os.path.join(os.path.dirname(os.path.abspath(__file__)), "screenshots")); JAR = os.environ.get("JAR", "/tmp/kb.jar"); BASE = os.environ.get("BASE", "http://localhost:8000")
 cookie = [l.split("\t")[-1].strip() for l in open(JAR) if "kb_session" in l][0]
 ch = subprocess.Popen(["/usr/bin/google-chrome", "--headless=new", "--no-sandbox", "--disable-gpu", "--remote-debugging-port=9333", "--user-data-dir=/tmp/kb-chrome", "--window-size=390,844", "about:blank"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
 async def main():
