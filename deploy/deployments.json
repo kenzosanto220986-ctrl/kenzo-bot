@@ -1,0 +1,22 @@
+{
+ "FlashArbV2": {
+  "address": "0x04bc8f6e0f2e7d7eddcb61dc67af5cf69bce0781",
+  "tx": "0x2fe31fa3f2cb0fd4bb949ca83529e7ceb904c660e0c153a1dddb1fd24469ef58",
+  "block": 68582289,
+  "gas_used": 2353046,
+  "fee_eth": 1.4177973983954e-05,
+  "fee_usd": 0.0209
+ },
+ "FlashLiquidator": {
+  "address": "0x6fd85822a156081d0077676d51634d831abd83fa",
+  "tx": "0x620f45b8a0c6c81cf7b04cebe5650dbdf65c0198735a212d5ab3109c7aa215b9",
+  "block": 68582295,
+  "gas_used": 2679894,
+  "fee_eth": 1.6149871074756e-05,
+  "fee_usd": 0.0238
+ },
+ "receiver": "0xd7027521013aA8bE4d8c822AB16d0Ae03605e07f",
+ "owner": "0x43c15F28D0648772818f6E9F4A020cABCc245dDe",
+ "chain": 8453,
+ "at": "2026-12-10 14:47:15 EET"
+}

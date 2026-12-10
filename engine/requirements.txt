@@ -1,0 +1,11 @@
+# engine (dry-run) + liquidations strategy
+requests==2.34.2
+websockets==17.4
+eth-abi==6.0.0
+eth-utils==6.0.0
+eth-hash[pycryptodome]==0.8.0
+eth-account==0.14.0
+# dashboard
+fastapi==0.166.0
+uvicorn[standard]==0.56.0
+tzdata==2026.6

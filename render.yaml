@@ -1,0 +1,31 @@
+# Kenzo Bot: the engine (arbitrage + liquidations) AND the phone dashboard in ONE web service.
+# A Background Worker cannot serve HTTP, so this is a Web Service. The disk keeps history and guarantees a single instance
+# (Render never runs two copies of a service that has a disk, so only ONE process can ever sign).
+services:
+  - type: web
+    name: kenzo-bot
+    runtime: python
+    plan: starter                  # $7/month, 512 MB
+    region: virginia
+    numInstances: 1
+    buildCommand: pip install -r engine/requirements.txt
+    startCommand: python engine/dashboard/run.py
+    healthCheckPath: /healthz      # public, reveals nothing
+    autoDeploy: false
+    disk:
+      name: bot-data
+      mountPath: /var/data
+      sizeGB: 1                    # ~$0.25/month
+    envVars:
+      - key: PYTHON_VERSION
+        value: 3.13.5
+      - key: TZ
+        value: Europe/Athens
+      - key: LIVE
+        value: "1"                 # set to 0 (and redeploy) to go back to practice mode
+      - key: KILLSWITCH_ENABLED
+        value: "1"
+      - key: ARB_BOT_PK            # bot wallet key, set as a secret through the Render API; never in git
+        sync: false
+      - key: DASHBOARD_PASSWORD
+        sync: false

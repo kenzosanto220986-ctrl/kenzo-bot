@@ -1,0 +1,28 @@
+# NEVER commit keys or local junk
+secrets/
+venv/
+**/__pycache__/
+*.pyc
+engine/data/
+engine/dashboard/screenshots/
+foundry-install.log
+# big research output not needed to run
+/data/
+data2/*
+!data2/universe.json
+!data2/new_pools.csv
+/research/
+/liquidations/
+/scanner/
+contracts/*
+!contracts/out/
+!contracts/src/
+!contracts/test/
+!contracts/foundry.toml
+contracts/out/*
+!contracts/out/QuoteHelper.sol/
+engine/data/
+engine/dashboard/dash.local.log
+contracts/cache/
+contracts/lib/
+deploy/*.log
