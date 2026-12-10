@@ -34,7 +34,10 @@ def engine_loop():
         t0 = time.time()
         with open(os.path.join(ENGINE_DIR, "data", "engine.log"), "a") as lg:
             lg.write(f"--- supervisor: starting engine {time.strftime('%Y-%m-%d %H:%M:%S')}\n"); lg.flush()
-            p = subprocess.Popen([sys.executable, os.path.join(ENGINE_DIR, "engine.py")], cwd=ROOT, env=env, stdout=lg, stderr=subprocess.STDOUT)
+            p = subprocess.Popen([sys.executable, os.path.join(ENGINE_DIR, "engine.py")], cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                 text=True, errors="replace", bufsize=1)
+            for line in p.stdout:          # engine.log on the disk (dashboard heartbeat) + Render's log stream
+                lg.write(line); lg.flush(); sys.stdout.write("[engine] " + line); sys.stdout.flush()
             code = p.wait()
         delay = 5 if time.time() - t0 > 120 else min(delay * 2, 120)     # back off on crash loops
         print(f"engine exited ({code}); restarting in {delay}s", flush=True); time.sleep(delay)

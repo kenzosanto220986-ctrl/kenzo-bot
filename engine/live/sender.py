@@ -210,7 +210,7 @@ class Sender:
                 prof_usd, ptok = profit_fn(c.get("logs", [])) if kind == "trade" else (0.0, profit_token)
                 cost = (gas_used * (base + prio) + l1) / 1e18 * eth
                 net = prof_usd - cost
-                if kind == "trade" and net < MIN_NET_USD: return self._skip(name, label, f"simulated profit ${prof_usd:.4f} does not beat gas ${cost:.4f}", sim_ms)
+                if kind == "trade" and net < MIN_NET_USD: return self._skip(name, label, f"simulated profit ${prof_usd:.4f} minus gas ${cost:.4f} = ${net:.4f}, below the ${MIN_NET_USD} minimum", sim_ms)
                 glim = min(glim, int(gas_used * 1.25) + 30_000)
                 worst = (glim * max_fee + l1) / 1e18 * eth
                 if kind == "trade" and worst > s["tx_limit"] and prio > 0:      # shrink the priority fee so a revert can never cost more than the per-tx cap

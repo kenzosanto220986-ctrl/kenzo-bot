@@ -131,7 +131,9 @@ def _live_trades(k):
     out = []
     for r in _rows(os.path.join(DATA, "live_trades.csv")):
         if r["strategy"] != k or r["kind"] != "trade" or r["status"] not in ("success", "reverted", "dropped"): continue
-        out.append(dict(t=_utc_iso(r["ts_utc"]).timestamp(), block=int(_f(r["block"])), route=r["label"], via=("landed" if r["status"] == "success" else r["status"]),
+        rw, pl = _route_words(r["label"]) if " | " in r["label"] else (r["label"], [])
+        out.append(dict(t=_utc_iso(r["ts_utc"]).timestamp(), block=int(_f(r["block"])), route=rw,
+                        via=(" + ".join(dict.fromkeys(pl)) + " · " if pl else "") + ("LIVE · landed" if r["status"] == "success" else "LIVE · " + r["status"]),
                         steps=0, size=_f(r["size_usd"]), net=_f(r["net_usd"]), gas=_f(r["fee_usd"]), gas_units=int(_f(r["gas_used"])), late=0.0,
                         outcome=("profit" if _f(r["net_usd"]) > 0 else ("revert" if r["status"] != "success" else "loss")), still_there=True, tx=r["tx"], live=True,
                         profit=_f(r["profit_usd"])))
@@ -185,7 +187,7 @@ def feed(limit=80):
         if r.get("sim_ok") == "1":
             pr = _f(r["sim_profit_usd"]); gas = _f(r["tx_cost_usd"]); net = _f(r["net_usd"]); gap = pr / loan * 100 if loan else 0
             tail = ("one block later it was already gone" if r.get("plus1_ok") != "1" else "it was still there one block later")
-            if r["result"] == "profit": ev.append((t, "ok", "ARBITRAGE", f'Found a {gap:.2f}% gap on {path} ({steps}, {via}). Practice trade of ${loan:,.0f}: gross ${pr:.4f}, gas ${gas:.4f}, profit ${net:.4f}. Practice only; {tail}.'))
+            if r["result"] == "profit": ev.append((t, "ok", "ARBITRAGE", f'Found a {gap:.2f}% gap on {path} ({steps}, {via}). {"Test simulation" if LIVE else "Practice trade"} of ${loan:,.0f}: gross ${pr:.4f}, gas ${gas:.4f}, profit ${net:.4f}. {"Handed to the live sender for its own check" if LIVE else "Practice only"}; {tail}.'))
             else: ev.append((t, "skip", "ARBITRAGE", f'Saw a gap on {path} ({via}). Simulated gross ${pr:.4f} was below gas ${gas:.4f}, so net ${net:.4f}. Skipped.'))
         else:
             ev.append((t, "skip", "ARBITRAGE", f'Spotted a possible ${_f(r["local_net_usd"]):.4f} gain on {path} ({via}), but the exact test on the real chain failed: the gap had closed. Cancelled, nothing sent.'))
@@ -201,7 +203,7 @@ def feed(limit=80):
         ev.append((t, "skip", "LIQUIDATIONS", f'{r["proto"].title()} loan {who} (health {_f(r["hf"]):.2f}, debt ${_f(r["debt_usd"]):,.0f}) could not be liquidated: {_skip_reason(r["reason"])}. Skipped.'))
     if LIVE:
         for r in _rows(os.path.join(DATA, "live_trades.csv"))[-200:]:
-            t = _utc_iso(r["ts_utc"]).timestamp(); who = r["strategy"].upper(); lab = r["label"]
+            t = _utc_iso(r["ts_utc"]).timestamp(); who = r["strategy"].upper(); lab = _route_words(r["label"])[0] if " | " in r["label"] else r["label"]
             if r["kind"] == "sweep":
                 if r["status"] == "success": ev.append((t, "ok", who, f"Swept profits ({lab}) to Kenzo's Tangem wallet. Gas ${_f(r['fee_usd']):.4f}."))
                 continue
@@ -213,7 +215,9 @@ def feed(limit=80):
             with open(os.path.join(DATA, "live_skips.csv"), errors="replace") as f: lines = collections.deque(f, 40)
             for ln in lines:
                 p = ln.rstrip("\n").split(",", 3)
-                if len(p) == 4: ev.append((_f(p[0]), "skip", p[1].upper(), f"LIVE check said no to {p[2]}: {p[3]}. Nothing sent."))
+                if len(p) == 4:
+                    lab = p[2].split(" | ")[0].replace(" > ", " → ")
+                    ev.append((_f(p[0]), "skip", p[1].upper(), f"LIVE safety check said no to {lab}: {p[3]}. Nothing sent."))
         except OSError: pass
     ev.sort(key=lambda e: -e[0])
     return [dict(t=e[0], hhmm=_hhmm(e[0]), kind=e[1], who=e[2], text=e[3]) for e in ev[:limit]]
